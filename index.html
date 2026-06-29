@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Private Chat App</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; background-color: #f0f2f5; height: 100vh; display: flex; align-items: center; justify-content: center; }
+        #home-screen { text-align: center; background: white; padding: 40px; border-radius: 15px; box-shadow: 0px 8px 20px rgba(0,0,0,0.1); max-width: 400px; width: 100%; }
+        #home-screen h1 { color: #00a884; font-size: 28px; margin-bottom: 20px; }
+        .input-box { width: 90%; padding: 12px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; outline: none; font-size: 16px; }
+        .start-btn { padding: 12px 30px; background: #00a884; color: white; border: none; border-radius: 25px; font-size: 16px; font-weight: bold; cursor: pointer; width: 100%; }
+        #error-msg { color: #ea0038; font-weight: bold; margin-bottom: 15px; font-size: 14px; display: none; }
+        #chat-screen { display: none; max-width: 500px; width: 100%; background: white; padding: 20px; border-radius: 10px; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); margin: 20px; }
+        #chat-header { text-align: center; color: #333; margin-top: 0; font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+        #messages { list-style-type: none; padding: 0; max-height: 350px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 15px; background: #efeae2; border-radius: 5px; height: 300px; display: flex; flex-direction: column; }
+        #messages li { padding: 8px 12px; margin-bottom: 8px; border-radius: 8px; max-width: 70%; word-break: break-all; box-shadow: 0 1px 1px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+        .my-msg { background: #d9fdd3; align-self: flex-end; border-top-right-radius: 0px !important; }
+        .other-msg { background: #ffffff; align-self: flex-start; border-top-left-radius: 0px !important; }
+        .msg-time { font-size: 10px; color: #667781; align-self: flex-end; margin-top: 4px; }
+        .msg-name { font-size: 11px; color: #00a884; font-weight: bold; margin-bottom: 2px; }
+        #form { display: flex; gap: 5px; }
+        #input { flex-grow: 1; padding: 10px; border: 1px solid #ccc; border-radius: 5px; outline: none; }
+        button { padding: 10px 20px; background: #00a884; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="home-screen">
+        <h1>💬 Unique Private Chat</h1>
+        <div id="error-msg"></div> 
+        
+        <input id="my-name" class="input-box" type="text" placeholder="Your Name (e.g., Athul)" autocomplete="off" />
+        <input id="my-id" class="input-box" type="text" placeholder="Your Unique ID (e.g., athul123)" autocomplete="off" />
+        <input id="friend-id" class="input-box" type="text" placeholder="Chat with whose ID? (e.g., binoy456)" autocomplete="off" />
+        <button class="start-btn" onclick="joinPrivateChat()">Start Private Chat</button>
+    </div>
+
+    <div id="chat-screen">
+        <div id="chat-header">Logged in as: <span id="my-display" style="color:#00a884; font-weight:bold;"></span> | Chatting with ID: <strong id="partner-display"></strong></div>
+        <ul id="messages"></ul>
+        
+        <form id="form" action="">
+            <input id="input" autocomplete="off" placeholder="Type a private message..." />
+            <button type="submit">Send</button>
+        </form>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        var socket = io();
+        var myName = "";
+        var myId = "";
+        var friendId = "";
+
+        var form = document.getElementById('form');
+        var input = document.getElementById('input');
+        var messages = document.getElementById('messages');
+        var errorDiv = document.getElementById('error-msg');
+
+        function joinPrivateChat() {
+            myName = document.getElementById('my-name').value.trim();
+            myId = document.getElementById('my-id').value.trim().toLowerCase();
+            friendId = document.getElementById('friend-id').value.trim().toLowerCase();
+
+            if (myName === "" || myId === "" || friendId === "") {
+                alert("Please fill all fields!");
+                return;
+            }
+
+            socket.emit('check and register', { name: myName, id: myId, receiverId: friendId });
+        }
+
+        socket.on('login response', function(response) {
+            if (response.success) {
+                errorDiv.style.display = 'none';
+                document.getElementById('my-display').innerText = `${myName} (${myId})`;
+                document.getElementById('partner-display').innerText = friendId;
+                document.getElementById('home-screen').style.display = 'none';
+                document.getElementById('chat-screen').style.display = 'block';
+            } else {
+                errorDiv.innerText = response.message;
+                errorDiv.style.display = 'block';
+            }
+        });
+
+        function displayMessage(data) {
+            var item = document.createElement('li');
+            if (data.senderId === myId) {
+                item.classList.add('my-msg');
+                item.innerHTML = `<span class="msg-name">${data.senderName}</span><span class="msg-text">${data.text}</span><span class="msg-time">${data.time}</span>`;
+            } else {
+                item.classList.add('other-msg');
+                item.innerHTML = `<span class="msg-name">${data.senderName}</span><span class="msg-text">${data.text}</span><span class="msg-time">${data.time}</span>`;
+            }
+            messages.appendChild(item);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            if (input.value) {
+                var currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                var chatData = {
+                    senderName: myName,
+                    senderId: myId,
+                    receiverId: friendId,
+                    text: input.value,
+                    time: currentTime
+                };
+                socket.emit('private message', chatData);
+                displayMessage(chatData);
+                input.value = '';
+            }
+        });
+
+        socket.on('receive private message', function(data) {
+            displayMessage(data);
+        });
+
+        socket.on('load chat history', function(history) {
+            messages.innerHTML = '';
+            history.forEach(function(data) {
+                displayMessage(data);
+            });
+        });
+    </script>
+</body>
+</html>
